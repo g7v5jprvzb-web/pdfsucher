@@ -67,6 +67,19 @@ struct OCRCacheTests {
         #expect(stub.calls.count == 1)
     }
 
+    @Test func clearingForgetsEverythingAndShrinks() async throws {
+        let env = try makeEnv(); defer { env.cleanup() }
+        let cache = try env.cache()
+        _ = try await Indexer(root: env.root, store: try env.store("alt.sqlite"), ocr: StubOCR(), ocrCache: cache).update { _ in }
+        #expect(cache.byteCount > 0)
+        let before = cache.byteCount
+        try cache.removeAll()
+        #expect(cache.byteCount <= before)
+        let stub = StubOCR()
+        _ = try await Indexer(root: env.root, store: try env.store("neu.sqlite"), ocr: stub, ocrCache: cache).update { _ in }
+        #expect(stub.calls.count == 1)
+    }
+
     @Test func wordsRoundTrip() {
         let words = [OCRWord(range: NSRange(location: 0, length: 8), box: CGRect(x: 0.1, y: 0.2, width: 0.30000000000000004, height: 1.0 / 3)),
                      OCRWord(range: NSRange(location: 9, length: 2), box: CGRect(x: 0, y: 0.5, width: 0.25, height: 0.125))]

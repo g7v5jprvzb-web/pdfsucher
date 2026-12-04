@@ -96,6 +96,22 @@ extension AppModel {
         return await Task.detached(priority: .utility) { cache.byteCount }.value
     }
 
+    /// 1.5.2: size of the kept recognitions (`OCRCache`), with `-wal` and `-shm`.
+    public func ocrCacheBytes() async -> Int {
+        guard let cache = FolderIndex.ocrCache else { return 0 }
+        return await Task.detached(priority: .utility) { cache.byteCount }.value
+    }
+
+    /// 1.5.2: „Gespeicherte Texterkennung leeren“. The indexes keep their recognized text; only a rebuilt index
+    /// recognizes again.
+    public func clearOCRCache() async {
+        guard let cache = FolderIndex.ocrCache else { return }
+        let failure = await Task.detached(priority: .userInitiated) { () -> Error? in
+            do { try cache.removeAll(); return nil } catch { return error }
+        }.value
+        if let failure { alertMessage = "Gespeicherte Texterkennung kann nicht geleert werden: \(failure.localizedDescription)" }
+    }
+
     /// „Texterkennung neu ausführen“ for one folder source or (nil) all of them.
     public func rerunRecognition(forSource source: URL?) {
         let path = source.map { LoadedSourceRef(url: $0, isFolder: true).url.path }

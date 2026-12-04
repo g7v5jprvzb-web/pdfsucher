@@ -118,6 +118,8 @@ public final class FolderIndex: FolderIndexing {
     /// 1.5.2: recognitions kept outside the index; nil in tests.
     private let ocrCache: OCRCache?
     private static let sharedOCRCache = try? OCRCache(fileURL: OCRCache.defaultURL, engine: VisionOCRSource.cacheIdentity)
+    /// The cache the app's indexes share (settings „Speicher“); nil if it cannot be opened.
+    public static var ocrCache: OCRCache? { sharedOCRCache }
 
     /// The index of `root`, created on first use. `indexURL` defaults to
     /// `IndexStore.location(forFolder:)`; tests pass a file in a temp directory.
