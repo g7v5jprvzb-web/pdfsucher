@@ -96,10 +96,10 @@ extension AppModel {
         return await Task.detached(priority: .utility) { cache.byteCount }.value
     }
 
-    /// 1.5.2: size of the kept recognitions (`OCRCache`), with `-wal` and `-shm`.
+    /// 1.5.2: size of the kept recognitions (`OCRCache`), with `-wal` and `-shm`. Only reads the file sizes: showing the
+    /// tab never creates the cache (UI-test runs must not touch the user's Application Support).
     public func ocrCacheBytes() async -> Int {
-        guard let cache = FolderIndex.ocrCache else { return 0 }
-        return await Task.detached(priority: .utility) { cache.byteCount }.value
+        await Task.detached(priority: .utility) { IndexFiles.bytes(ofIndex: OCRCache.defaultURL) }.value
     }
 
     /// 1.5.2: „Gespeicherte Texterkennung leeren“. The indexes keep their recognized text; only a rebuilt index
