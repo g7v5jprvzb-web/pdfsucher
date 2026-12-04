@@ -83,8 +83,9 @@ public actor Indexer {
     /// 1.4.0 P3: a count the caller raises to stop the running layout gently: no further file starts, the files being
     /// laid out finish and are stored, then `layOutPending` throws `CancellationError` (the rest waits for the next run).
     private let stopRequests: @Sendable () -> Int
-    /// 1.4.0 P5: the provisional text of a Word document in phase 1 (`WordPreviewText` in the app); nil = none.
-    private let wordPreview: (@Sendable (URL) -> String?)?
+    /// 1.4.0 P5 / 1.5.2: the provisional text of a Word or PowerPoint document in phase 1, one entry per page
+    /// (`WordPreviewText`, `PowerPointPreviewText` in the app); nil = none.
+    private let officePreview: (@Sendable (URL) -> [String]?)?
     private var isRunning = false
     private var waiters: [(id: Int, continuation: CheckedContinuation<Void, Never>)] = []
     private var nextWaiterID = 0
@@ -112,7 +113,7 @@ public actor Indexer {
                 layoutDuringUpdate: Bool = true, metrics: IndexMetrics = .shared,
                 priority: @escaping @Sendable () -> [String] = { [] },
                 stopRequests: @escaping @Sendable () -> Int = { 0 },
-                wordPreview: (@Sendable (URL) -> String?)? = nil) {
+                officePreview: (@Sendable (URL) -> [String]?)? = nil) {
         self.root = root
         self.store = store
         self.source = source
@@ -129,7 +130,7 @@ public actor Indexer {
         self.metrics = metrics
         self.priority = priority
         self.stopRequests = stopRequests
-        self.wordPreview = wordPreview
+        self.officePreview = officePreview
     }
 
     private struct Extracted: Sendable {
@@ -377,7 +378,7 @@ public actor Indexer {
         progress(IndexProgress(done: 0, total: total, currentFile: nil))
         guard total > 0 else { return report }
 
-        let textSource = self.source, wordPreview = self.wordPreview
+        let textSource = self.source, officePreview = self.officePreview
         // Pages are always queued, so an index built without OCR (e.g. before the app passes an
         // OCRSource) is recognized later although its files are unchanged.
         let ocrWillRun = ocr != nil && ocrSettings.recognizeText
@@ -408,7 +409,7 @@ public actor Indexer {
                 func makeTask(_ item: (file: ScannedFile, isNew: Bool)) -> @Sendable () async throws -> Extracted {
                     {
                         let start = ContinuousClock.now
-                        var result = try Self.extract(item.file, isNew: item.isNew, from: textSource, wordPreview: wordPreview)
+                        var result = try Self.extract(item.file, isNew: item.isNew, from: textSource, officePreview: officePreview)
                         result.ms = IndexMetrics.ms(since: start)
                         return result
                     }
@@ -975,13 +976,14 @@ public actor Indexer {
     /// `OCRPolicy.minimumTextLength` characters are marked for phase 2, and an image becomes one
     /// empty page waiting for recognition (status `noText` until then).
     private static func extract(_ file: ScannedFile, isNew: Bool, from source: any TextSource,
-                                wordPreview: (@Sendable (URL) -> String?)?) throws -> Extracted {
+                                officePreview: (@Sendable (URL) -> [String]?)?) throws -> Extracted {
         try Task.checkCancellation()
         if file.kind.isOffice {
-            // 1.4.0 P5: a Word document's text at once, as one provisional page (searchable now; the layout phase replaces
-            // it with the real pages and word boxes). Without it, or for PowerPoint, it waits without pages as before.
-            if file.kind == .word, let text = wordPreview?(file.url), !text.isEmpty {
-                return Extracted(file: file, isNew: isNew, pages: [PageText(pageIndex: 0, text: text)], status: .ok, needsLayout: true)
+            // 1.4.0 P5 / 1.5.2: a Word or PowerPoint document's text at once, as provisional pages (searchable now; the
+            // layout phase replaces them with the real pages and word boxes). Without it, it waits without pages as before.
+            if let texts = officePreview?(file.url), texts.contains(where: { !$0.isEmpty }) {
+                let pages = texts.enumerated().map { PageText(pageIndex: $0.offset, text: $0.element) }
+                return Extracted(file: file, isNew: isNew, pages: pages, status: .ok, needsLayout: true)
             }
             return Extracted(file: file, isNew: isNew, pages: [], status: .noText, needsLayout: true)
         }

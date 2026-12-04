@@ -31,7 +31,8 @@ public enum WordPreviewText {
         return TextNormalizer.normalize(collector.text)
     }
 
-    private final class Collector: NSObject, XMLParserDelegate {
+    /// Collects `t` text with paragraph/break/tab handling; also used for DrawingML (`a:t`) by `PowerPointPreviewText`.
+    final class Collector: NSObject, XMLParserDelegate {
         var text = ""
         private var inText = false
 

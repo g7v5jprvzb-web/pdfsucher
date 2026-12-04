@@ -166,12 +166,14 @@ public final class FolderIndex: FolderIndexing {
     /// phase 1 of every folder first). Without a layout source Office files leave the index.
     private static func makeIndexer(root: URL, store: IndexStore, settings: OCRSettings,
                                     layout: (any PageLayoutSource)?, priority: PriorityBox) -> Indexer {
-        var wordPreview: (@Sendable (URL) -> String?)?
-        if layout != nil { wordPreview = { @Sendable url in WordPreviewText.text(of: url) } }
+        var officePreview: (@Sendable (URL) -> [String]?)?
+        if layout != nil {
+            officePreview = { @Sendable url in WordPreviewText.text(of: url).map { [$0] } ?? PowerPointPreviewText.pages(of: url) }
+        }
         return Indexer(root: root, store: store, ocr: VisionOCRSource(),
                 ocrSettings: OCRSettings(recognizeText: false, includeImages: settings.includeImages),
                 layout: layout, layoutDuringUpdate: false, priority: { priority.prefixes }, stopRequests: { priority.stops },
-                wordPreview: wordPreview)
+                officePreview: officePreview)
     }
 
     public func setPriority(_ prefixes: [String]) { priority.prefixes = prefixes }
