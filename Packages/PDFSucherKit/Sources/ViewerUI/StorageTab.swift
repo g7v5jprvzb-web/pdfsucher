@@ -14,10 +14,16 @@ import SwiftUI
     public var slideCacheBytes: () async -> Int
     /// Recognizes every recognized page of one folder or (nil) of all folders again.
     public var rerunOCR: (URL?) -> Void
+    /// 1.5.2: kept recognitions outside the indexes; nil = no line for them.
+    public var ocrCacheBytes: (() async -> Int)?
+    public var clearOCRCache: (() async -> Void)?
 
     public init(indexBytes: @escaping (URL?) async -> Int, orphanIndexes: @escaping () async -> [URL],
                 deleteOrphanIndexes: @escaping () async -> Void, slideCacheBytes: @escaping () async -> Int,
-                rerunOCR: @escaping (URL?) -> Void) {
+                rerunOCR: @escaping (URL?) -> Void, ocrCacheBytes: (() async -> Int)? = nil,
+                clearOCRCache: (() async -> Void)? = nil) {
+        self.ocrCacheBytes = ocrCacheBytes
+        self.clearOCRCache = clearOCRCache
         self.indexBytes = indexBytes
         self.orphanIndexes = orphanIndexes
         self.deleteOrphanIndexes = deleteOrphanIndexes
@@ -47,7 +53,7 @@ struct StorageTab: View {
     @AppStorage(IndexMetrics.rowsDefaultsKey) private var rowDiagnosticsEnabled = false
 
     enum Item: String, Identifiable, CaseIterable {
-        case ocr, orphans, slides, tiles, logs
+        case ocr, orphans, ocrCache, slides, tiles, logs
         var id: String { rawValue }
     }
 
@@ -56,6 +62,7 @@ struct StorageTab: View {
         var ocr: (pages: Int, images: Int)?
         var orphans: [URL]?
         var orphanBytes: Int?
+        var ocrCache: Int?
         var slides: Int?
         var tiles: Int?
         var logs: (count: Int, bytes: Int)?
@@ -94,6 +101,11 @@ struct StorageTab: View {
                         button: "Löschen …", label: "Verwaiste Indexe löschen …",
                         disabled: (sizes.orphans ?? []).isEmpty || running.contains(.orphans),
                         help: "Indexe von Ordnern, die nicht mehr als Quelle geladen sind") { confirm = .orphans }
+                    if storage?.clearOCRCache != nil {
+                        row("Gespeicherte Texterkennung", value: Self.size(sizes.ocrCache), button: "Leeren …",
+                            label: "Gespeicherte Texterkennung leeren …", disabled: running.contains(.ocrCache),
+                            help: "Erkannter Text aller Quellen, der beim Löschen eines Index erhalten bleibt") { confirm = .ocrCache }
+                    }
                     if onClearSlideCache != nil {
                         row("Folien-Cache (Word/PowerPoint)", value: Self.size(sizes.slides), button: "Leeren …",
                             label: "Folien-Cache leeren …", disabled: running.contains(.slides),
@@ -177,6 +189,7 @@ struct StorageTab: View {
         switch item {
         case .ocr: targetName.map { "Texterkennung von \($0) neu ausführen?" } ?? "Texterkennung aller \(folderSources.count) Ordner neu ausführen?"
         case .orphans: "\(sizes.orphans.map { Self.indexCount(Self.indexNames($0)) } ?? "Verwaiste Indexe") löschen?"
+        case .ocrCache: "Gespeicherte Texterkennung leeren?"
         case .slides: "Folien-Cache leeren?"
         case .tiles: "Kachel-Cache leeren?"
         case .logs: "Mess-Protokolle löschen?"
@@ -186,7 +199,7 @@ struct StorageTab: View {
     func actionTitle(_ item: Item) -> String {
         switch item {
         case .ocr: "Neu erkennen"
-        case .slides, .tiles: "Leeren"
+        case .ocrCache, .slides, .tiles: "Leeren"
         case .orphans, .logs: "Löschen"
         }
     }
@@ -195,6 +208,7 @@ struct StorageTab: View {
         switch item {
         case .ocr: "Alle erkannten Seiten und Bilder werden neu erkannt. Bis dahin bleibt der bisher erkannte Text durchsuchbar."
         case .orphans: "Diese Indexe gehören zu Ordnern, die nicht mehr als Quelle geladen sind. Wird ein solcher Ordner wieder hinzugefügt, wird er neu indexiert."
+        case .ocrCache: "Der durchsuchbare Text bleibt in den Indexen erhalten. Erst wenn ein Index gelöscht oder neu aufgebaut wird, werden Bilder und Scans dann wieder neu erkannt."
         case .slides: "Die gespeicherten Folienbilder werden gelöscht. Word- und PowerPoint-Dateien werden bei Bedarf neu eingelesen."
         case .tiles: "Die gespeicherten Seitenbilder werden gelöscht. Sie entstehen beim nächsten Anzeigen neu."
         case .logs: "Alle Protokolldateien in ~/Library/Logs/PDFSucher werden gelöscht. Die Einstellung „Mess-Protokoll“ bleibt, wie sie ist."
@@ -210,6 +224,7 @@ struct StorageTab: View {
             switch item {
             case .ocr: storage?.rerunOCR(target)
             case .orphans: await storage?.deleteOrphanIndexes()
+            case .ocrCache: await storage?.clearOCRCache?()
             case .slides: await onClearSlideCache?()
             case .tiles:
                 sizes.tiles = nil
@@ -261,12 +276,13 @@ struct StorageTab: View {
             sizes.orphans = orphans
             sizes.orphanBytes = await Task.detached(priority: .utility) { Self.bytes(of: orphans) }.value
             if onClearSlideCache != nil { sizes.slides = await storage.slideCacheBytes() }
+            if let bytes = storage.ocrCacheBytes { sizes.ocrCache = await bytes() }
         }
         if let tileCache { sizes.tiles = await Task.detached(priority: .utility) { tileCache.byteCount }.value }
     }
 
     private var total: Int {
-        (sizes.index ?? 0) + (sizes.orphanBytes ?? 0) + (sizes.slides ?? 0) + (sizes.tiles ?? 0) + (sizes.logs?.bytes ?? 0)
+        (sizes.index ?? 0) + (sizes.orphanBytes ?? 0) + (sizes.ocrCache ?? 0) + (sizes.slides ?? 0) + (sizes.tiles ?? 0) + (sizes.logs?.bytes ?? 0)
     }
 
     // MARK: Texts
