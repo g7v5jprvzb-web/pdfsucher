@@ -71,7 +71,11 @@ struct OCRCacheTests {
         let env = try makeEnv(); defer { env.cleanup() }
         let cache = try env.cache()
         _ = try await Indexer(root: env.root, store: try env.store("alt.sqlite"), ocr: StubOCR(), ocrCache: cache).update { _ in }
-        let bytes = { ((try? FileManager.default.attributesOfItem(atPath: cache.fileURL.path))?[.size] as? Int) ?? 0 }
+        let bytes = { // with -wal/-shm, like the settings show it: before the checkpoint the results lie in the -wal file
+            ["", "-wal", "-shm"].reduce(0) { sum, suffix in
+                sum + (((try? FileManager.default.attributesOfItem(atPath: cache.fileURL.path + suffix))?[.size] as? Int) ?? 0)
+            }
+        }
         let before = bytes()
         #expect(before > 0)
         try cache.removeAll()
