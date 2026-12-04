@@ -37,6 +37,9 @@ struct ThumbnailTile: View {
     let onToggle: () -> Void
     let onFocus: () -> Void
     let onOpen: () -> Void
+    /// A click on the page (not the tick): reads ⌘/⇧ itself; nil = `onFocus`. The tick still calls `onFocus` only,
+    /// so a ⌘-click on it does not toggle twice.
+    var onClick: (() -> Void)?
 
     /// `preparing`: a Word/PowerPoint page without a picture yet (not laid out, slide not cached).
     enum Phase: Equatable { case loading, image(NSImage), missing, unavailable, preparing }
@@ -125,7 +128,7 @@ struct ThumbnailTile: View {
             }
             .contentShape(Rectangle())
             .onTapGesture(count: 2, perform: onOpen)
-            .simultaneousGesture(TapGesture().onEnded(onFocus))
+            .simultaneousGesture(TapGesture().onEnded(onClick ?? onFocus))
             .help(ViewerText.tileHelp(kind: kind))
             // After the gestures, so a click on the tick does not also count as a click on the page.
             .overlay(alignment: .topLeading) {

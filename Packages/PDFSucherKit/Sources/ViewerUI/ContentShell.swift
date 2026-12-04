@@ -70,6 +70,9 @@ public struct ContentShell: View {
                     }
                 }
             }
+            if model.tray.isVisible {
+                ComposeTrayView(model: model, cache: cache)   // its handle draws the line above it
+            }
             Divider()
             SelectionBar(model: model)
                 .padding(.horizontal, 12)
@@ -157,6 +160,12 @@ struct ViewControls: View {
             .accessibilityIdentifier("folderBarToggle")
             GridControls(settings: model.settings)
             Spacer(minLength: 0)
+            Toggle(isOn: Binding(get: { model.tray.isVisible }, set: { model.tray.isVisible = $0 })) {
+                Label(ViewerText.composeButton(model.tray.items.count), systemImage: "doc.on.doc")
+            }
+            .toggleStyle(.button)
+            .help(model.tray.isVisible ? "Ablage ausblenden" : "Ablage einblenden: Seiten hineinziehen und als eine PDF sichern")
+            .accessibilityIdentifier("composeTrayToggle")
         }
     }
 }
