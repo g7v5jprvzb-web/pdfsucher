@@ -1,4 +1,5 @@
 // DocumentRow.swift — Task 4.3
+import AppKit
 import OutputKit
 import SearchKit
 import SwiftUI
@@ -100,6 +101,7 @@ struct DocumentRow: View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 8) {
                     let pages = RowPages.pages(for: hit, showAll: showAll)
+                    let shown = pages.map(\.pageIndex)
                     ForEach(Array(pages.enumerated()), id: \.element.pageIndex) { position, page in
                         let ref = PageRef(url: hit.url, pageIndex: page.pageIndex)
                         let style = TileStyle.make(matchCount: page.matchCount, showAll: showAll, isSearchHit: !hit.pageHits.isEmpty)
@@ -123,8 +125,14 @@ struct DocumentRow: View {
                             onSlidesMissing: { model.slidesMissing(for: ref) },
                             onToggle: { model.selection.toggle(ref) },
                             onFocus: { onFocusTile(ref) },
-                            onOpen: { model.openInPreview(ref) }
+                            onOpen: { model.openInPreview(ref) },
+                            onClick: { click(ref, shown: shown) }
                         )
+                        // „PDF zusammenstellen“: a ticked page takes every ticked page along, else only itself.
+                        .onDrag {
+                            MainActor.assumeIsolated { model.tray.drag = .pages(Self.draggedPages(ref, model: model)) }
+                            return ComposeTrayDrag.provider()
+                        }
                         .id(FocusNavigator.tileID(ref))
                         .onAppear { onTileAppear?(position) }
                     }
@@ -174,6 +182,21 @@ struct DocumentRow: View {
         .accessibilityIdentifier("documentRow")
     }
 
+    /// ⌘-click ticks or unticks the page, ⇧-click ticks the shown pages from the focused page of this row to it;
+    /// a plain click shows the page large as before.
+    private func click(_ ref: PageRef, shown: [Int]) {
+        let flags = NSEvent.modifierFlags
+        if flags.contains(.shift), let anchor = model.focusedPage, anchor.url == hit.url,
+           let range = Self.shiftRange(from: anchor.pageIndex, to: ref.pageIndex, shown: shown) {
+            model.selection.insert(range.map { PageRef(url: hit.url, pageIndex: $0) })
+        } else if flags.contains(.command) {
+            model.selection.toggle(ref)
+            onFocusTile(ref)
+        } else {
+            onFocusTile(ref)
+        }
+    }
+
     private func scrollToFirstHit(_ proxy: ScrollViewProxy) {
         guard let first = hit.pageHits.first else { return }
         proxy.scrollTo(FocusNavigator.tileID(PageRef(url: hit.url, pageIndex: first.pageIndex)), anchor: .leading)
@@ -182,6 +205,18 @@ struct DocumentRow: View {
 
 extension DocumentRow {
     struct ShapeLookup: Equatable { let url: URL; let revision: Int }
+
+    /// ⇧-click: the shown pages from `anchor` to `clicked`, both included, in row order; nil when either is not shown.
+    static func shiftRange(from anchor: Int, to clicked: Int, shown: [Int]) -> [Int]? {
+        guard let a = shown.firstIndex(of: anchor), let b = shown.firstIndex(of: clicked) else { return nil }
+        return Array(shown[min(a, b)...max(a, b)])
+    }
+
+    /// The pages a drag from `ref` carries: every ticked page in grid order when `ref` is ticked, else `ref` alone.
+    @MainActor static func draggedPages(_ ref: PageRef, model: any ViewerModel) -> [PageRef] {
+        guard model.selection.contains(ref) else { return [ref] }
+        return model.selection.ordered(documentOrder: model.hits.map(\.url))
+    }
 
     /// „vereinfacht“ next to the header: documents drawn by TextKit (renderer `textkit`, today every Word file).
     static func showsSimplifiedHint(_ hit: DocumentHit) -> Bool { hit.isSimplified }

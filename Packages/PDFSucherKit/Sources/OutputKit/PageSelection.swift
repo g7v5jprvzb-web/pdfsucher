@@ -27,6 +27,9 @@ public struct PageSelection: Sendable, Equatable {
 
     public mutating func clear() { refs.removeAll() }
 
+    /// Ticks the given pages (⇧-click range); pages already ticked stay ticked.
+    public mutating func insert(_ pages: [PageRef]) { refs.formUnion(pages) }
+
     /// Unticks the given pages (pages not in the selection are ignored).
     public mutating func remove(_ pages: Set<PageRef>) { refs.subtract(pages) }
 

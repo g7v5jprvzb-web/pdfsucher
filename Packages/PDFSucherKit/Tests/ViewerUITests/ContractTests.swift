@@ -56,6 +56,9 @@ private final class ContractViewerModel: ViewerModel {
     func removeAllSources() {}
     func printSelection() {}
     func saveSelection() {}
+    let tray = ComposeTray(defaults: UserDefaults(suiteName: "Sample-\(UUID())")!)
+    func printTray() {}
+    func saveTray() {}
     func openInPreview(_ r: PageRef) {}
     func slidesMissing(for ref: PageRef) {}
 }

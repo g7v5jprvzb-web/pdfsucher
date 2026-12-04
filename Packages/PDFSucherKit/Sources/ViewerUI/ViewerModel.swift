@@ -85,6 +85,10 @@ import SearchKit
     func removeAllSources()
     func printSelection()
     func saveSelection()
+    /// „PDF zusammenstellen“: the Ablage below the grid, with its own „Drucken …“ and „Als PDF sichern …“ (its order).
+    var tray: ComposeTray { get }
+    func printTray()
+    func saveTray()
     func openInPreview(_ r: PageRef)
     /// A tile of a laid-out PowerPoint (page count > 0) shows „Vorschau wird vorbereitet …“: its slide pictures are
     /// missing from the slide cache (cleared, pruned). The app lays the file out again (1.3 Teil B Task 9). Called on

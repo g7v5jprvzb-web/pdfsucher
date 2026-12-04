@@ -58,6 +58,8 @@ import ViewerUI
         }
     }
     public let folderBar: FolderBarSettings
+    /// „PDF zusammenstellen“: the Ablage below the grid.
+    public let tray: ComposeTray
     /// Further filters on the grid, combined with the folder filter and the file types (AND).
     public var extraFilters: [any DocumentFilter] = [] {
         didSet { publishFiltered(keepFocus: false) }
@@ -387,6 +389,7 @@ import ViewerUI
         self.previewZoom = PreviewZoom(defaults: defaults)
         self.searchHistory = SearchHistory(defaults: defaults)
         self.folderBar = FolderBarSettings(defaults: defaults)
+        self.tray = ComposeTray(defaults: defaults)
         self.defaults = defaults
         self.environment = environment
         self.debounce = debounce
@@ -2555,20 +2558,31 @@ import ViewerUI
     }
 
     public func saveSelection() {
+        startSave(isEmpty: selection.count == 0) { $0.orderedSelection }
+    }
+
+    /// „Als PDF sichern …“ of the Ablage: its pages in its order.
+    public func saveTray() {
+        startSave(isEmpty: tray.items.isEmpty, fromTray: true) { $0.tray.pages }
+    }
+
+    private func startSave(isEmpty: Bool, fromTray: Bool = false, pages: @escaping @MainActor (AppModel) -> [PageRef]) {
         // Not while printing is prepared: the print sheet would attach to the save panel.
-        guard !isPreparingPrint, selection.count > 0,
+        guard !isPreparingPrint, !isEmpty,
               let url = environment.chooseSaveLocation(defaultName: defaultFileName) else { return }
         let previous = saveTask       // e.g. „Fehlende Seiten entfernen“ still checking files
         saveTask = Task { [weak self] in
             await previous?.value
-            guard let refs = self?.orderedSelection, !refs.isEmpty else { return }
-            let foreign = self?.foreignPages
+            guard let self else { return }
+            let refs = pages(self)
+            guard !refs.isEmpty else { return }
+            let foreign = self.foreignPages
             let result = await Task.detached(priority: .userInitiated) {
                 Result { try Merger(foreign: foreign).write(refs, to: url) }
             }.value
             if case .failure(let error) = result {
                 Self.log.error("Saving \(url.path, privacy: .public) failed: \(String(describing: error), privacy: .public)")
-                self?.showAlert(Self.message(forSaveError: error, url: url), for: error)
+                self.showAlert(Self.message(forSaveError: error, url: url), for: error, fromTray: fromTray)
             }
         }
     }
@@ -2577,7 +2591,16 @@ import ViewerUI
     /// print dialog on the main actor. While preparing, another click starts no second job. Waits for a
     /// running save or „Fehlende Seiten entfernen“ first, so it prints the cleaned selection.
     public func printSelection() {
-        guard !isPreparingPrint, selection.count > 0 else { return }
+        startPrint(isEmpty: selection.count == 0) { $0.orderedSelection }
+    }
+
+    /// „Drucken …“ of the Ablage: its pages in its order.
+    public func printTray() {
+        startPrint(isEmpty: tray.items.isEmpty, fromTray: true) { $0.tray.pages }
+    }
+
+    private func startPrint(isEmpty: Bool, fromTray: Bool = false, pages: @escaping @MainActor (AppModel) -> [PageRef]) {
+        guard !isPreparingPrint, !isEmpty else { return }
         isPreparingPrint = true
         let previous = saveTask
         let jobTitle = String(defaultFileName.dropLast(".pdf".count))
@@ -2585,7 +2608,7 @@ import ViewerUI
             await previous?.value
             guard let self else { return }
             defer { self.isPreparingPrint = false }
-            let refs = self.orderedSelection
+            let refs = pages(self)
             guard !refs.isEmpty else { return }
             let foreign = self.foreignPages
             // Built off the main actor: Word layout and slide decoding are slow (`Printer` doc comment).
@@ -2599,15 +2622,16 @@ import ViewerUI
                 self.environment.runPrint(operation)
             case .failure(let error):
                 Self.log.error("Printing failed: \(String(describing: error), privacy: .public)")
-                self.showAlert("Drucken nicht möglich: \(Self.describe(error))", for: error)
+                self.showAlert("Drucken nicht möglich: \(Self.describe(error))", for: error, fromTray: fromTray)
             }
         }
     }
 
-    private func showAlert(_ message: String, for error: Error) {
+    /// `fromTray`: the pages came from the Ablage, so „Fehlende Seiten aus Auswahl entfernen“ would not help.
+    private func showAlert(_ message: String, for error: Error, fromTray: Bool = false) {
         alertMessage = message
         switch error {
-        case OutputError.cannotOpen, OutputError.pageOutOfRange: alertOffersRemovingMissingPages = true
+        case OutputError.cannotOpen, OutputError.pageOutOfRange: alertOffersRemovingMissingPages = !fromTray
         default: alertOffersRemovingMissingPages = false
         }
     }

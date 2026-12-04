@@ -6,6 +6,7 @@ import OutputKit
 import Synchronization
 import Testing
 import TestSupport
+import ViewerUI
 @testable import AppCore
 
 /// A provider for `.docx` that counts `makePage` and draws an empty A4 page.
@@ -62,6 +63,40 @@ struct OfficeOutputTests {
         #expect(saved.page(at: 1)?.string?.contains("Müller") == true)
         #expect(saved.page(at: 0)?.string?.contains("Erste") == true)
         #expect(saved.page(at: 2)?.string?.contains("Letzte") == true)
+    }
+
+    /// „PDF zusammenstellen“: the Ablage is saved in its own order (not the grid's), ticks play no part.
+    @Test func savesTrayInItsOrder() async throws {
+        let a = base.appendingPathComponent("ta.pdf"), b = base.appendingPathComponent("tb.pdf")
+        try PDFFixtures.makePDF(at: a, pages: ["A eins", "A zwei"])
+        try PDFFixtures.makePDF(at: b, pages: ["B eins"])
+        let env = FakeEnvironment()
+        env.saveURL = base.appendingPathComponent("Ablage.pdf")
+        let model = model(env)
+        model.selection.toggle(PageRef(url: a, pageIndex: 0))
+        model.tray.insert([PageRef(url: a, pageIndex: 1), PageRef(url: b, pageIndex: 0), PageRef(url: a, pageIndex: 1)], at: 0)
+
+        model.saveTray()
+        await model.waitUntilIdle()
+        #expect(model.alertMessage == nil)
+        let saved = try #require(PDFDocument(url: env.saveURL!))
+        #expect(saved.pageCount == 3)
+        #expect(saved.page(at: 0)?.string?.contains("A zwei") == true)
+        #expect(saved.page(at: 1)?.string?.contains("B eins") == true)
+        #expect(saved.page(at: 2)?.string?.contains("A zwei") == true)
+    }
+
+    /// A missing file in the Ablage: the alert does not offer „Fehlende Seiten aus Auswahl entfernen“.
+    @Test func trayWithMissingFileOffersNoSelectionCleanup() async throws {
+        let env = FakeEnvironment()
+        env.saveURL = base.appendingPathComponent("Fehlt.pdf")
+        let model = model(env)
+        model.tray.insert([PageRef(url: base.appendingPathComponent("gibtesnicht.pdf"), pageIndex: 0)], at: 0)
+
+        model.saveTray()
+        await model.waitUntilIdle()
+        #expect(model.alertMessage != nil)
+        #expect(!model.alertOffersRemovingMissingPages)
     }
 
     @Test func printBuildsWithForeignProvider() async throws {

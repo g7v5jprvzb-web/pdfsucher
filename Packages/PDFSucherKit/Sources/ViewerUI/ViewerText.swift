@@ -1,6 +1,7 @@
 // ViewerText.swift — Task 4.3 (German UI copy, kept out of the views so it can be tested)
 import Foundation
 import IndexKit
+import OutputKit
 import SearchKit
 
 public enum ViewerText {
@@ -250,6 +251,21 @@ public enum ViewerText {
     static let ocrBadge = "Texterkennung"
 
     static func pageLabel(_ pageIndex: Int) -> String { "S. \(pageIndex + 1)" }
+
+    // „PDF zusammenstellen“ (Ablage)
+    static let trayTitle = "Ablage"
+    static let trayEmpty = "Seiten hierher ziehen – einzeln oder alle angehakten auf einmal"
+    static func trayCount(_ n: Int) -> String {
+        switch n {
+        case 0: "leer"
+        case 1: "1 Seite"
+        default: "\(number(n)) Seiten · zum Umsortieren ziehen"
+        }
+    }
+    static func trayLabel(_ page: PageRef) -> String {
+        page.url.deletingPathExtension().lastPathComponent + " " + pageLabel(page.pageIndex)
+    }
+    static func composeButton(_ n: Int) -> String { n == 0 ? "PDF zusammenstellen" : "PDF zusammenstellen (\(number(n)))" }
 
     static func sortLabel(_ mode: SortMode) -> String {
         switch mode {

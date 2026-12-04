@@ -82,4 +82,12 @@ struct PageSelectionTests {
         #expect(s.ordered(documentOrder: [b, a, a]) == [PageRef(url: a, pageIndex: 1)])
         #expect(PageSelection().ordered(documentOrder: [a, b]).isEmpty)
     }
+
+    @Test func insertTicksPagesAndKeepsTicked() {
+        var s = PageSelection()
+        s.toggle(PageRef(url: a, pageIndex: 2))
+        s.insert([PageRef(url: a, pageIndex: 1), PageRef(url: a, pageIndex: 2), PageRef(url: a, pageIndex: 3)])
+        #expect(s.count == 3)
+        #expect(s.ordered(documentOrder: [a]).map(\.pageIndex) == [1, 2, 3])
+    }
 }
