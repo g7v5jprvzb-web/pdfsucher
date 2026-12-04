@@ -86,6 +86,8 @@ public actor Indexer {
     /// 1.4.0 P5 / 1.5.2: the provisional text of a Word or PowerPoint document in phase 1, one entry per page
     /// (`WordPreviewText`, `PowerPointPreviewText` in the app); nil = none.
     private let officePreview: (@Sendable (URL) -> [String]?)?
+    /// 1.5.2: recognitions kept outside the index (survive „Index löschen“); nil = only the index's own pages are taken over.
+    private let ocrCache: OCRCache?
     private var isRunning = false
     private var waiters: [(id: Int, continuation: CheckedContinuation<Void, Never>)] = []
     private var nextWaiterID = 0
@@ -113,7 +115,7 @@ public actor Indexer {
                 layoutDuringUpdate: Bool = true, metrics: IndexMetrics = .shared,
                 priority: @escaping @Sendable () -> [String] = { [] },
                 stopRequests: @escaping @Sendable () -> Int = { 0 },
-                officePreview: (@Sendable (URL) -> [String]?)? = nil) {
+                officePreview: (@Sendable (URL) -> [String]?)? = nil, ocrCache: OCRCache? = nil) {
         self.root = root
         self.store = store
         self.source = source
@@ -131,6 +133,7 @@ public actor Indexer {
         self.priority = priority
         self.stopRequests = stopRequests
         self.officePreview = officePreview
+        self.ocrCache = ocrCache
     }
 
     private struct Extracted: Sendable {
@@ -608,7 +611,12 @@ public actor Indexer {
         let hashMs = IndexMetrics.ms(since: hashStart)
         try store.setContentHashes(hashes.values.map { ($0.job.docId, $0.job.fileSize, $0.job.modifiedAt, $0.hash) })
         let key = { (job: OCRPageJob) in hashes[job.docId].map { "\($0.hash)|\(job.pageIndex)" } }
-        let known = try store.recognizedPages(for: Set(jobs.compactMap(key)))
+        let keys = Set(jobs.compactMap(key))
+        var known = try store.recognizedPages(for: keys)
+        // 1.5.2: pages recognized before this index existed (deleted index, new index folder) come from the cache.
+        if let ocrCache {
+            for (k, result) in ocrCache.results(for: keys.subtracting(known.keys)) { known[k] = (result.text, result.words) }
+        }
         var takenOver: [(OCRPageJob, OCRResult)] = []
         var followers: [String: [OCRPageJob]] = [:]
         var leads = Set<String>()
@@ -648,6 +656,7 @@ public actor Indexer {
                 if let k = key(job), let copies = followers.removeValue(forKey: k) {
                     if case .retryLater = outcome {} else { results += copies.map { ($0, 0, true) } }
                 }
+                if !wasInstant, case .text(let r) = outcome, let k = key(job) { self.ocrCache?.store(r, key: k) }
                 for (job, ms, isCopy) in results {
                     done += 1
                     sumMs += ms

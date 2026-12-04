@@ -115,6 +115,9 @@ public final class FolderIndex: FolderIndexing {
     private let priority = PriorityBox()
     /// Where the index files lie (the subfolders' indexes are looked for there).
     private let indexDirectory: URL
+    /// 1.5.2: recognitions kept outside the index; nil in tests.
+    private let ocrCache: OCRCache?
+    private static let sharedOCRCache = try? OCRCache(fileURL: OCRCache.defaultURL, engine: VisionOCRSource.cacheIdentity)
 
     /// The index of `root`, created on first use. `indexURL` defaults to
     /// `IndexStore.location(forFolder:)`; tests pass a file in a temp directory.
@@ -123,8 +126,9 @@ public final class FolderIndex: FolderIndexing {
         let root = root.standardizedFileURL
         return try registry.withLock { indexes in
             if let existing = indexes[root.path] { return existing }
+            // 1.5.2: only the app's real indexes share the OCR cache (tests pass their own index file and get none).
             let created = try FolderIndex(root: root, indexURL: indexURL ?? IndexStore.location(forFolder: root),
-                                          slideCache: slideCache)
+                                          slideCache: slideCache, ocrCache: indexURL == nil ? sharedOCRCache : nil)
             indexes[root.path] = created
             return created
         }
@@ -135,15 +139,16 @@ public final class FolderIndex: FolderIndexing {
     /// Without `makeLayout` the layout source is `OfficeLayoutSource.standard` (slides in `slideCache`, the shared
     /// „PowerPoint-Darstellung“ choice).
     init(root: URL, indexURL: URL, slideCache: SlideCache = .shared,
-         makeLayout: (@Sendable () -> any PageLayoutSource)? = nil) throws {
+         makeLayout: (@Sendable () -> any PageLayoutSource)? = nil, ocrCache: OCRCache? = nil) throws {
         self.root = root
+        self.ocrCache = ocrCache
         indexDirectory = indexURL.deletingLastPathComponent()
         let make = makeLayout ?? { OfficeLayoutSource.standard(cache: slideCache) }
         self.makeLayout = make
         store = try IndexStore(fileURL: indexURL, root: root)
         let layout = make()
         indexerState = Mutex((Self.makeIndexer(root: root, store: store, settings: .default,
-                                               layout: layout, priority: priority), .default, true))
+                                               layout: layout, priority: priority, ocrCache: ocrCache), .default, true))
         service = SearchService(index: store, root: root)
         currentLayout = Mutex(layout)
         // 1.3 Teil B Task 12: another PowerPoint renderer than the index expects (a display switch while this folder was
@@ -165,7 +170,7 @@ public final class FolderIndex: FolderIndexing {
     /// recognition and layout run only through `recognize` / the layout phase (the AppModel queue runs
     /// phase 1 of every folder first). Without a layout source Office files leave the index.
     private static func makeIndexer(root: URL, store: IndexStore, settings: OCRSettings,
-                                    layout: (any PageLayoutSource)?, priority: PriorityBox) -> Indexer {
+                                    layout: (any PageLayoutSource)?, priority: PriorityBox, ocrCache: OCRCache?) -> Indexer {
         var officePreview: (@Sendable (URL) -> [String]?)?
         if layout != nil {
             officePreview = { @Sendable url in WordPreviewText.text(of: url).map { [$0] } ?? PowerPointPreviewText.pages(of: url) }
@@ -173,7 +178,7 @@ public final class FolderIndex: FolderIndexing {
         return Indexer(root: root, store: store, ocr: VisionOCRSource(),
                 ocrSettings: OCRSettings(recognizeText: false, includeImages: settings.includeImages),
                 layout: layout, layoutDuringUpdate: false, priority: { priority.prefixes }, stopRequests: { priority.stops },
-                officePreview: officePreview)
+                officePreview: officePreview, ocrCache: ocrCache)
     }
 
     public func setPriority(_ prefixes: [String]) { priority.prefixes = prefixes }
@@ -190,7 +195,8 @@ public final class FolderIndex: FolderIndexing {
             guard state.settings != settings || state.includeOffice != includeOffice else { return }
             let layout = includeOffice ? makeLayout() : nil
             currentLayout.withLock { $0 = layout }
-            state = (Self.makeIndexer(root: root, store: store, settings: settings, layout: layout, priority: priority), settings, includeOffice)
+            state = (Self.makeIndexer(root: root, store: store, settings: settings, layout: layout, priority: priority,
+                                      ocrCache: ocrCache), settings, includeOffice)
         }
     }
 
@@ -269,7 +275,10 @@ public final class FolderIndex: FolderIndexing {
                                     at: root.appendingPathComponent(path, isDirectory: false))
     }
 
-    public func resetOCR() throws { try store.resetOCR() }
+    public func resetOCR() throws {
+        if let ocrCache { ocrCache.remove(hashes: try store.recognizedContentHashes()) }
+        try store.resetOCR()
+    }
 
     public func ocrPage(relativePath: String, pageIndex: Int) throws -> OCRPageText? {
         try store.ocrPage(relativePath: relativePath.precomposedStringWithCanonicalMapping, pageIndex: pageIndex).map { OCRPageText(text: $0.text, words: $0.words) }
