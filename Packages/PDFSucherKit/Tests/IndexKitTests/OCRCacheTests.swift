@@ -71,10 +71,11 @@ struct OCRCacheTests {
         let env = try makeEnv(); defer { env.cleanup() }
         let cache = try env.cache()
         _ = try await Indexer(root: env.root, store: try env.store("alt.sqlite"), ocr: StubOCR(), ocrCache: cache).update { _ in }
-        #expect(cache.byteCount > 0)
-        let before = cache.byteCount
+        let bytes = { ((try? FileManager.default.attributesOfItem(atPath: cache.fileURL.path))?[.size] as? Int) ?? 0 }
+        let before = bytes()
+        #expect(before > 0)
         try cache.removeAll()
-        #expect(cache.byteCount <= before)
+        #expect(bytes() <= before)
         let stub = StubOCR()
         _ = try await Indexer(root: env.root, store: try env.store("neu.sqlite"), ocr: stub, ocrCache: cache).update { _ in }
         #expect(stub.calls.count == 1)

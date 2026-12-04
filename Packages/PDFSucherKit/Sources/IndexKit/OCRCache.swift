@@ -56,13 +56,6 @@ public final class OCRCache: Sendable {
         }
     }
 
-    /// Bytes on disk, with the `-wal` and `-shm` files (settings „Speicher“).
-    public var byteCount: Int {
-        [fileURL.path, fileURL.path + "-wal", fileURL.path + "-shm"].reduce(0) { sum, path in
-            sum + (((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int) ?? 0)
-        }
-    }
-
     /// Forgets everything and gives the space back (settings „Speicher“ → „Leeren“). The indexes keep their text.
     public func removeAll() throws {
         try db.execute("DELETE FROM ocr")
