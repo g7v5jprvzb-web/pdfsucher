@@ -130,7 +130,8 @@ struct DocumentRow: View {
                         )
                         // „PDF zusammenstellen“: a ticked page takes every ticked page along, else only itself.
                         .onDrag {
-                            MainActor.assumeIsolated { ComposeTrayDrag.start(model.tray, pages: Self.draggedPages(ref, model: model)) }
+                            MainActor.assumeIsolated { model.tray.drag = .pages(Self.draggedPages(ref, model: model)) }
+                            return ComposeTrayDrag.provider()
                         }
                         .id(FocusNavigator.tileID(ref))
                         .onAppear { onTileAppear?(position) }

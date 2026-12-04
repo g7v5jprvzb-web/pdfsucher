@@ -51,7 +51,10 @@ struct ComposeTrayView: View {
                                                 barAfter: index == count - 1 && tray.insertionIndex == count,
                                                 onRemove: { tray.remove(item.id) })
                                 .frame(width: Self.slotWidth)
-                                .onDrag { MainActor.assumeIsolated { ComposeTrayDrag.start(tray, item: item.id) } }
+                                .onDrag {
+                                    MainActor.assumeIsolated { tray.drag = .item(item.id) }
+                                    return ComposeTrayDrag.provider()
+                                }
                                 .onDrop(of: [.plainText], delegate: ComposeTrayDropDelegate(tray: tray, index: index, untick: untick))
                         }
                     }
@@ -80,19 +83,12 @@ struct ComposeTrayView: View {
     }
 }
 
-/// Starts a drag for the tray; the payload is a marker only, the pages stay in `ComposeTray.drag`.
-@MainActor enum ComposeTrayDrag {
+/// Drag payload for the tray: a marker only, the pages stay in `ComposeTray.drag` (set on the main actor first;
+/// the provider is built outside `assumeIsolated`, as NSItemProvider is not Sendable).
+enum ComposeTrayDrag {
     static let marker = "PDFSucher-Seiten"
 
-    static func start(_ tray: ComposeTray, pages: [PageRef]) -> NSItemProvider {
-        tray.drag = .pages(pages)
-        return NSItemProvider(object: marker as NSString)
-    }
-
-    static func start(_ tray: ComposeTray, item: Int) -> NSItemProvider {
-        tray.drag = .item(item)
-        return NSItemProvider(object: marker as NSString)
-    }
+    static func provider() -> NSItemProvider { NSItemProvider(object: marker as NSString) }
 }
 
 /// Drop target of one tray item (`index`) or of the whole tray (`index` nil: at the end, unless over an item).
