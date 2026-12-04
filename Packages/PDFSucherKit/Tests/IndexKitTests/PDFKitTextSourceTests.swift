@@ -19,6 +19,20 @@ struct PDFKitTextSourceTests {
         #expect(pages.allSatisfy { $0.text == TextNormalizer.normalize($0.text) })
     }
 
+    /// 1.5.2: a long PDF is read in page ranges at once; the pages come back complete and in order, as read in one go.
+    @Test func longPDFInPartsGivesTheSamePages() throws {
+        let dir = try PDFFixtures.tempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("long.pdf")
+        try PDFFixtures.makePDF(at: url, pages: (1...11).map { "Seite Nummer \($0)" })
+        let whole = try PDFKitTextSource().pages(of: url)
+        let inParts = try PDFKitTextSource(splitFrom: 4, maxParts: 4).pages(of: url)
+        #expect(whole.count == 11)
+        #expect(inParts == whole)
+        #expect(inParts.map(\.pageIndex) == Array(0..<11))
+        #expect(inParts[10].text == "Seite Nummer 11")
+    }
+
     @Test func mappedPageTextMatchesStoredTextAndHighlightsBothLineParts() throws {
         let dir = try PDFFixtures.tempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
