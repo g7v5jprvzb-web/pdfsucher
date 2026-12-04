@@ -123,7 +123,9 @@ struct PDFSucherApp: App {
                                                  orphanIndexes: { await model.orphanIndexFiles() },
                                                  deleteOrphanIndexes: { await model.deleteOrphanIndexes() },
                                                  slideCacheBytes: { await model.slideCacheBytes() },
-                                                 rerunOCR: { model.rerunRecognition(forSource: $0) }))
+                                                 rerunOCR: { model.rerunRecognition(forSource: $0) },
+                                                 ocrCacheBytes: { await model.ocrCacheBytes() },
+                                                 clearOCRCache: { await model.clearOCRCache() }))
         }
         .windowResizability(.contentMinSize)     // the settings window can be enlarged (1.2.4)
     }

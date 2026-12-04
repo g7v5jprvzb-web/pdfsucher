@@ -21,6 +21,9 @@ public enum VisionOCRSourceError: Error, Equatable {
 public struct VisionOCRSource: OCRSource {
     public static let scanDPI: CGFloat = 300
     public static let maxPixel = 6000
+    /// 1.5.2: names this recognition setup in the `OCRCache`; change it with any setting above or in `OCRRecognizer`
+    /// (level, revision, languages, language correction), so older results are not taken over.
+    public static let cacheIdentity = "vision-r3-accurate-de-en-lc-300dpi-6000px"
 
     private let recognizer: OCRRecognizer
 

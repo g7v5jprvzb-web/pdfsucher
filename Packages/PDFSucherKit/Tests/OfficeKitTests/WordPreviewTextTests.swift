@@ -39,7 +39,7 @@ struct WordPreviewTextTests {
         try Data("kein zip".utf8).write(to: root.appendingPathComponent("kaputt.docx"))
         let store = try IndexStore(fileURL: base.appendingPathComponent("index.sqlite"), root: root)
         let indexer = Indexer(root: root, store: store, layout: OnePagePerParagraph(), layoutDuringUpdate: false,
-                              wordPreview: { WordPreviewText.text(of: $0) })
+                              officePreview: { WordPreviewText.text(of: $0).map { [$0] } })
         let report = try await indexer.update { _ in }
         #expect(report.added == 2 && report.noText.isEmpty && report.failed.isEmpty)
         let docs = Dictionary(uniqueKeysWithValues: try store.documents().map { ($0.relativePath, $0) })

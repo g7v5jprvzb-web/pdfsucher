@@ -574,6 +574,16 @@ public final class IndexStore: IndexReading, @unchecked Sendable {
         }
     }
 
+    /// 1.5.2: the content hashes of documents OCR ran on (to forget them in the `OCRCache` before „neu erkennen“).
+    public func recognizedContentHashes() throws -> Set<String> {
+        try using(.reader) { db in
+            Set(try db.query("""
+                SELECT DISTINCT d.content_hash AS h FROM documents d JOIN page_text p ON p.doc_id = d.id
+                WHERE d.content_hash IS NOT NULL AND p.source = 'ocr'
+                """, []).map { $0.text("h") })
+        }
+    }
+
     /// „Texterkennung für diese Quelle neu ausführen“ (spec 1.2 §7): every page OCR ran on is
     /// queued again. Its current text stays searchable until the new result replaces it.
     public func resetOCR() throws {
